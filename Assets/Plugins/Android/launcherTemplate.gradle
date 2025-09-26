@@ -1,0 +1,67 @@
+apply plugin: 'com.android.application'
+apply from: 'setupSymbols.gradle'
+apply from: '../shared/keepUnitySymbols.gradle'
+**APPLY_PLUGINS**
+
+android {
+    namespace "**NAMESPACE**"
+    ndkPath "**NDKPATH**"
+    ndkVersion "**NDKVERSION**"
+    compileSdk **APIVERSION**
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+            minSdk **MINSDK**
+            targetSdk **TARGETSDK**
+            applicationId "**APPLICATIONID**"
+        ndk {
+            debugSymbolLevel **DEBUGSYMBOLLEVEL**
+            abiFilters **ABIFILTERS**
+        }
+    versionCode **VERSIONCODE**
+    versionName "**VERSIONNAME**"
+    }
+
+    packaging {
+        // Removed exclusion of libc++_shared.so so the C++ runtime is packaged.
+        // Excluding libc++_shared here prevented the native lib (libgame.so) from
+        // finding its dependency at runtime, producing UnsatisfiedLinkError.
+        exclude '**/libopenxr_loader.so'
+        doNotStrip '**/*.so'
+    }
+
+    // Ensure libc++_shared is picked if multiple copies exist or if it's present
+    // in any module. This helps avoid UnsatisfiedLinkError when native libs
+    // depend on the C++ runtime.
+    packaging {
+        pickFirst '**/libc++_shared.so'
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    androidResources {
+    noCompress = **BUILTIN_NOCOMPRESS** + **BUILTIN_NOCOMPRESS** + (unityStreamingAssets != null ? unityStreamingAssets.tokenize(', ') : [])
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }**PACKAGING**
+}**REPOSITORIES****REPOSITORIES_LAUNCHER**
+
+dependencies {
+    // Use the DependencyHandler directly to avoid delegate issues during evaluation
+    def _d = project.dependencies
+    _d.add('implementation', project(':unityLibrary'))
+    _d.add('implementation', 'androidx.appcompat:appcompat:1.6.1')
+    // Placeholder markers (External Dependency Manager may inject more here)
+    **DEPS****LAUNCHER_DEPS**
+}

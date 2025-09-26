@@ -1,0 +1,162 @@
+apply plugin: 'com.android.library'
+apply from: '../shared/keepUnitySymbols.gradle'
+**APPLY_PLUGINS**
+
+android {
+    namespace "com.TheHeedful.TattooVision.player"
+    ndkPath "**NDKPATH**"
+    ndkVersion "**NDKVERSION**"
+    compileSdk **APIVERSION**
+    buildToolsVersion = "**BUILDTOOLS**"
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdk **MINSDK**
+        targetSdk **TARGETSDK**
+        ndk {
+            abiFilters **ABIFILTERS**
+            debugSymbolLevel **DEBUGSYMBOLLEVEL**
+        }
+        versionCode **VERSIONCODE**
+        versionName '**VERSIONNAME**'
+        consumerProguardFiles 'proguard-unity.txt'**USER_PROGUARD**
+        **DEFAULT_CONFIG_SETUP**
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    androidResources {
+    noCompress = **BUILTIN_NOCOMPRESS** + **BUILTIN_NOCOMPRESS** + (unityStreamingAssets != null ? unityStreamingAssets.tokenize(', ') : [])
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
+    packaging {
+        exclude ('/lib/armeabi/*' + '*')
+        exclude ('/lib/mips/*' + '*')
+        exclude ('/lib/mips64/*' + '*')
+        exclude ('/lib/x86/*' + '*')
+        exclude ('/lib/x86_64/*' + '*')
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+    packaging {
+        pickFirst 'lib/arm64-v8a/libc++_shared.so'
+        pickFirst 'lib/armeabi-v7a/libc++_shared.so'
+        pickFirst 'lib/x86/libc++_shared.so'
+        pickFirst 'lib/x86_64/libc++_shared.so'
+    }
+    **PACKAGING**
+}
+
+// Temporary post-process task to ensure the merged release manifest contains an enabled LAUNCHER activity.
+// This will run after processReleaseManifest and flip any android:enabled="false" to android:enabled="true"
+// in the merged manifest. This is a safety shim for Unity's build+launch flow; ideally the source
+// manifests should be fixed so this isn't necessary.
+// Fix manifest for BOTH debug and release builds
+task fixManifestDebug {
+    doLast {
+        def manifestFile = file("$buildDir/intermediates/merged_manifests/debug/AndroidManifest.xml")
+        if (manifestFile.exists()) {
+            def manifest = manifestFile.getText('UTF-8')
+            manifest = manifest.replaceAll('android:enabled="false"', 'android:enabled="true"')
+            manifestFile.write(manifest, 'UTF-8')
+            println "Patched merged debug manifest: ${manifestFile.absolutePath}"
+        } else {
+            println "fixManifestDebug: merged debug manifest not found at ${manifestFile.absolutePath}"
+        }
+    }
+}
+
+task fixManifestRelease {
+    doLast {
+        def manifestFile = file("$buildDir/intermediates/merged_manifests/release/AndroidManifest.xml")
+        if (manifestFile.exists()) {
+            def manifest = manifestFile.getText('UTF-8')
+            manifest = manifest.replaceAll('android:enabled="false"', 'android:enabled="true"')
+            manifestFile.write(manifest, 'UTF-8')
+            println "Patched merged release manifest: ${manifestFile.absolutePath}"
+        } else {
+            println "fixManifestRelease: merged release manifest not found at ${manifestFile.absolutePath}"
+        }
+    }
+}
+
+// Hook into BOTH debug and release build processes
+tasks.whenTaskAdded { task ->
+    if (task.name == 'processDebugManifest') {
+        task.finalizedBy fixManifestDebug
+    }
+    if (task.name == 'processReleaseManifest') {
+        task.finalizedBy fixManifestRelease
+    }
+}
+
+dependencies {
+    def _d = project.dependencies
+    _d.add('implementation', fileTree(dir: 'libs', include: ['*.jar']))
+    // Android Resolver Dependencies Start
+    _d.add('implementation', 'com.google.android.gms:play-services-base:18.6.0') // Assets/Firebase/Editor/AppDependencies.xml:17
+    _d.add('implementation', 'com.google.firebase:firebase-analytics:22.4.0') // Assets/Firebase/Editor/AuthDependencies.xml:15
+    _d.add('implementation', 'com.google.firebase:firebase-app-unity:12.8.0') // Assets/Firebase/Editor/AppDependencies.xml:22
+    _d.add('implementation', 'com.google.firebase:firebase-auth:23.2.0') // Assets/Firebase/Editor/AuthDependencies.xml:13
+    _d.add('implementation', 'com.google.firebase:firebase-auth-unity:12.8.0') // Assets/Firebase/Editor/AuthDependencies.xml:20
+    _d.add('implementation', 'com.google.firebase:firebase-common:21.0.0') // Assets/Firebase/Editor/AppDependencies.xml:13
+    // Android Resolver Dependencies End
+    _d.add('implementation', 'androidx.appcompat:appcompat:1.7.0')
+    _d.add('implementation', 'androidx.games:games-activity:3.0.5')
+    // ADDED: Frame Pacing library is a required dependency for the updated games-activity library
+    _d.add('implementation', 'androidx.games:games-frame-pacing:1.10.0')
+}
+
+// Force specific versions to avoid transitive upgrades that can break native headers
+configurations.all {
+    resolutionStrategy {
+    // Ensure the C++ GameActivity sources use the same games-activity headers that the native code expects
+    // Use 3.0.5 which matches the headers the native code references in some Unity builds
+    force 'androidx.games:games-activity:3.0.5'
+        // Keep frame pacing pinned as well
+        force 'androidx.games:games-frame-pacing:1.10.0'
+    }
+}
+
+// Patch generated UnityPlayerGameActivity.java if necessary to avoid
+// `@Override` annotation compile errors against different GameActivity versions.
+// This runs during the Gradle build so it applies to generated sources under
+// the build tree (Library/Bee/.../unityLibrary/...).
+tasks.register("patchUnityPlayerGameActivity") {
+    doLast {
+        def projectRoot = rootProject.projectDir
+        def candidates = fileTree(dir: projectRoot, includes: ['**/unityLibrary/**/UnityPlayerGameActivity.java'])
+        candidates.each { File f ->
+            try {
+                def text = f.getText('UTF-8')
+                def before = '@Override protected InputEnabledSurfaceView createSurfaceView()'
+                if (text.contains(before)) {
+                    def after = '// Patched by mainTemplate.gradle: removed @Override for compatibility\n    protected InputEnabledSurfaceView createSurfaceView()'
+                    text = text.replace(before, after)
+                    f.write(text, 'UTF-8')
+                    println "Patched generated file: ${f.absolutePath}"
+                }
+            } catch (Exception e) {
+                println "Failed to patch ${f.absolutePath}: ${e}"
+            }
+        }
+    }
+}
+
+// Ensure the patch runs before Java compilation
+preBuild.dependsOn patchUnityPlayerGameActivity
+
+**IL_CPP_BUILD_SETUP**
+**SOURCE_BUILD_SETUP**
+**EXTERNAL_SOURCES**
+

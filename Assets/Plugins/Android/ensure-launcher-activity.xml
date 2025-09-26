@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <!-- Ensure the Unity player activity is present as the LAUNCHER activity and enabled.
+         Use tools:replace to ensure the android:enabled attribute overrides any existing
+         value coming from library manifests. This overlay will be merged into the final
+         manifest during Gradle build. -->
+    <activity
+      android:name="com.unity3d.player.UnityPlayerActivity"
+      android:exported="true"
+      android:enabled="true"
+      android:launchMode="singleTask"
+      tools:node="merge"
+      tools:replace="android:enabled">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

@@ -1,0 +1,2 @@
+-define:UNITY_2022_OR_NEWER
+-nowarn:CS0618

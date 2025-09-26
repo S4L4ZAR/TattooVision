@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  package="com.TheHeedful.TattooVision">
+
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
+
+  <application android:allowBackup="true" android:label="@string/app_name" android:icon="@mipmap/app_icon">
+
+    <!-- Force replace Unity's default activity configuration -->
+    <activity
+      android:name="com.unity3d.player.UnityPlayerActivity"
+      android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+      android:screenOrientation="landscape"
+      android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+      android:exported="true"
+      android:enabled="true"
+      tools:node="replace">
+      <!-- Changed from tools:node="merge" to tools:node="replace" -->
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+
+    <meta-data android:name="unity.splashmode" android:value="0" />
+    <meta-data android:name="unity.launchmode" android:value="0" />
+    <meta-data android:name="unity.build-id" android:value="TattooVision" />
+    <meta-data android:name="com.google.ar.core" android:value="optional" />
+
+  </application>
+</manifest>
