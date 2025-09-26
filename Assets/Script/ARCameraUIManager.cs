@@ -202,7 +202,17 @@ public class ARCameraUIManager : MonoBehaviour
         }
         // Also request media permissions as needed by the app (keep per user request)
         // Android 13+ scoped images permission
-        var sdkInt = new AndroidJavaClass("android.os.Build$VERSION").GetStatic<int>("SDK_INT");
+        int sdkInt = 0;
+        try
+        {
+            sdkInt = GetAndroidSdkInt();
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("Could not read Android SDK_INT: " + ex.Message);
+            sdkInt = 0;
+        }
+
         if (sdkInt >= 33)
         {
             if (!Permission.HasUserAuthorizedPermission("android.permission.READ_MEDIA_IMAGES"))
@@ -312,12 +322,60 @@ public class ARCameraUIManager : MonoBehaviour
     void OnBackButtonClicked()
     {
         // Navigate back to dashboard or gallery
-        NavigationManager navManager = FindObjectOfType<NavigationManager>();
+        NavigationManager navManager = null;
+#if UNITY_2023_1_OR_NEWER
+        navManager = UnityEngine.Object.FindFirstObjectByType<NavigationManager>();
+#else
+        navManager = FindObjectOfType<NavigationManager>();
+#endif
         if (navManager != null)
         {
             // You may need to add a method to NavigationManager to handle navigation
             Debug.Log("Navigate back from AR Camera");
         }
+    }
+
+    /// <summary>
+    /// Safely attempts to read Android SDK_INT using several fallbacks. Returns 0 if unavailable.
+    /// </summary>
+    private int GetAndroidSdkInt()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        // Try common class names and access patterns. Wrap each in using blocks to avoid leaks.
+        try
+        {
+            using (var versionClass = new AndroidJavaClass("android.os.Build$VERSION"))
+            {
+                return versionClass.GetStatic<int>("SDK_INT");
+            }
+        }
+        catch { }
+
+        try
+        {
+            using (var versionClass = new AndroidJavaClass("android.os.Build.VERSION"))
+            {
+                return versionClass.GetStatic<int>("SDK_INT");
+            }
+        }
+        catch { }
+
+        try
+        {
+            using (var buildClass = new AndroidJavaClass("android.os.Build"))
+            {
+                using (var versionObj = buildClass.GetStatic<AndroidJavaObject>("VERSION"))
+                {
+                    return versionObj.Get<int>("SDK_INT");
+                }
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("GetAndroidSdkInt final fallback failed: " + ex.Message);
+        }
+#endif
+        return 0;
     }
 
     public bool IsARReady()
