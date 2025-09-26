@@ -185,6 +185,10 @@ fmod_editor.log
 # Project-specific ignores
 # TODO: Add any project-specific files that should be ignored
 
+# Local debug captures from adb/logcat
+/tattoo_log.txt
+/tattoo_dump.txt
+
 # User-specific files
 *.suo
 *.user
@@ -280,3 +284,4 @@ ASALocalRun/
 
 # MFractors (Xamarin productivity tool) working folder
 .mfractor/
+Assets/Firebase/Plugins/x86_64/FirebaseCppApp-12_8_0.so
