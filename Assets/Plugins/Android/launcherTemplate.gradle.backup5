@@ -1,0 +1,54 @@
+apply plugin: 'com.android.application'
+apply from: 'setupSymbols.gradle'
+apply from: '../shared/keepUnitySymbols.gradle'
+**APPLY_PLUGINS**
+
+android {
+    namespace "**NAMESPACE**"
+    ndkPath "**NDKPATH**"
+    ndkVersion "**NDKVERSION**"
+    compileSdk **APIVERSION**
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+            minSdk **MINSDK**
+            targetSdk **TARGETSDK**
+            applicationId "**APPLICATIONID**"
+        ndk {
+            debugSymbolLevel **DEBUGSYMBOLLEVEL**
+            abiFilters **ABIFILTERS**
+        }
+        versionCode **VERSIONCODE**
+        versionName **VERSIONNAME**
+    }
+
+    packaging {
+        exclude '**/libc++_shared.so'
+        exclude '**/libopenxr_loader.so'
+        doNotStrip '**/*.so'
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    androidResources {
+        noCompress = ['.unity3d', '.ress', '.resource', '.obb', '.bundle', '.unityexp'] + **BUILTIN_NOCOMPRESS** + (unityStreamingAssets != null ? unityStreamingAssets.tokenize(', ') : [])
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }**PACKAGING**
+}**REPOSITORIES****REPOSITORIES_LAUNCHER**
+
+dependencies {
+    implementation project(':unityLibrary')
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+}**DEPS****LAUNCHER_DEPS**

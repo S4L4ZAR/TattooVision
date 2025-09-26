@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "733176994359",
+    "project_id": "tattoovision-89683",
+    "storage_bucket": "tattoovision-89683.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733176994359:android:8b11db2d1d5188c85efdb2",
+        "android_client_info": {
+          "package_name": "com.TheHeedful.TattooVision"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB80zeuY41zlyWpoXfhri4ReeVxt-N0oK8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/gcm_defaultSenderId,@string/google_storage_bucket,@string/project_id,@string/google_api_key,@string/google_crash_reporting_api_key,@string/google_app_id">
+  <string name="gcm_defaultSenderId" translatable="false">733176994359</string>
+  <string name="google_storage_bucket" translatable="false">tattoovision-89683.firebasestorage.app</string>
+  <string name="project_id" translatable="false">tattoovision-89683</string>
+  <string name="google_api_key" translatable="false">AIzaSyB80zeuY41zlyWpoXfhri4ReeVxt-N0oK8</string>
+  <string name="google_crash_reporting_api_key" translatable="false">AIzaSyB80zeuY41zlyWpoXfhri4ReeVxt-N0oK8</string>
+  <string name="google_app_id" translatable="false">1:733176994359:android:8b11db2d1d5188c85efdb2</string>
+</resources>

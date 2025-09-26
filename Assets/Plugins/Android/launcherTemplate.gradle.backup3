@@ -1,0 +1,59 @@
+apply plugin: 'com.android.application'
+**APPLY_PLUGINS**
+
+android {
+    namespace '**APPLICATIONID**'
+    ndkPath "**NDKPATH**"
+    ndkVersion "**NDKVERSION**"
+    compileSdk **APIVERSION**
+    buildToolsVersion = "**BUILDTOOLS**"
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdk **MINSDK**
+        targetSdk **TARGETSDK**
+        applicationId '**APPLICATIONID**'
+        ndk {
+            abiFilters **ABIFILTERS**
+            debugSymbolLevel **DEBUGSYMBOLLEVEL**
+        }
+        versionCode **VERSIONCODE**
+        versionName '**VERSIONNAME**'
+        **DEFAULT_CONFIG_SETUP**
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    androidResources {
+        noCompress = **BUILTIN_NOCOMPRESS** + unityStreamingAssets.tokenize(', ')
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+    **PACKAGING**
+}
+
+dependencies {
+    implementation project(':unityLibrary')
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation(name: 'arcore_client', ext:'aar')
+    implementation(name: 'UnityARCore', ext:'aar')
+    implementation(name: 'ARPresto', ext:'aar')
+    implementation(name: 'NativeFilePicker', ext:'aar')
+    implementation(name: 'unityandroidpermissions', ext:'aar')
+    implementation project(':unityLibrary:xrmanifest.androidlib')
+    implementation project(':unityLibrary:FirebaseApp.androidlib')
+    implementation 'androidx.games:games-frame-pacing:1.10.0'
+}
+**REPOSITORIES**
+**EXTERNAL_SOURCES**

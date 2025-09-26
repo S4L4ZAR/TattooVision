@@ -1,1 +1,0 @@
-D:\Programming\Projects\Commission\TattooVision\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\build\intermediates\cxx\RelWithDebInfo\c541w1p3\obj\arm64-v8a

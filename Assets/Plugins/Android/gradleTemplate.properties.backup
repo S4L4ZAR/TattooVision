@@ -1,0 +1,29 @@
+org.gradle.jvmargs=-Xmx4096M
+org.gradle.parallel=true
+unityStreamingAssets=UnityServicesProjectConfiguration.json, google-services-desktop.json
+# Android Resolver Properties Start
+android.useAndroidX=true
+android.enableJetifier=true
+# Android Resolver Properties End
+unityTemplateVersion=19
+unityProjectPath=D:/Programming/Projects/Commission/TattooVisionApp2-main
+unity.projectPath=D:/Programming/Projects/Commission/TattooVisionApp2-main
+unity.debugSymbolLevel=none
+unity.buildToolsVersion=34.0.0
+unity.minSdkVersion=24
+unity.targetSdkVersion=36
+unity.compileSdkVersion=36
+unity.applicationId=com.TheHeedful.TattooVision
+unity.abiFilters=armeabi-v7a,arm64-v8a
+unity.versionCode=1
+unity.versionName=0.1
+unity.namespace=com.TheHeedful.TattooVision
+unity.androidSdkPath=D:/Tools/Unity/6000.0.48f1/Editor/Data/PlaybackEngines/AndroidPlayer/SDK
+unity.androidNdkPath=D:/Tools/Unity/6000.0.48f1/Editor/Data/PlaybackEngines/AndroidPlayer/NDK
+unity.androidNdkVersion=27.2.12479018
+unity.jdkPath=D:/Tools/Unity/6000.0.48f1/Editor/Data/PlaybackEngines/AndroidPlayer/OpenJDK
+unity.javaCompatabilityVersion=VERSION_17
+android.useAndroidX=true
+android.enableJetifier=true
+android.bundle.includeNativeDebugMetadata=false
+org.gradle.welcome=never
