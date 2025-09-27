@@ -9,6 +9,10 @@ using System.Linq;
 [RequireComponent(typeof(ARRaycastManager))]
 public class TattooPlacement : MonoBehaviour
 {
+    public enum PlacementMode { TapPlacement, MarkerTracking }
+    [Header("Mode")]
+    public PlacementMode placementMode = PlacementMode.TapPlacement;
+
     [Tooltip("Prefab used for the tattoo. Assign a prefab with the visual mesh in the Inspector.")]
     public GameObject tattooPrefab; // assign in Inspector
 
@@ -28,6 +32,7 @@ public class TattooPlacement : MonoBehaviour
     private ARPointCloudManager pointCloudManager;
     private PointCloudVisualizer pointCloudVisualizer;
     private ARPlaneManager planeManager;
+    private ARTrackedImageManager trackedImageManager;
 
     private static List<ARRaycastHit> hits = new List<ARRaycastHit>();
 
@@ -43,6 +48,7 @@ public class TattooPlacement : MonoBehaviour
         raycastManager = FindObjectOfType<ARRaycastManager>();
 #endif
     }
+
 
 #if UNITY_2023_1_OR_NEWER
     anchorManager = UnityEngine.Object.FindFirstObjectByType<ARAnchorManager>();
@@ -61,6 +67,12 @@ public class TattooPlacement : MonoBehaviour
         pointCloudManager = UnityEngine.Object.FindFirstObjectByType<ARPointCloudManager>();
 #else
         pointCloudManager = FindObjectOfType<ARPointCloudManager>();
+#endif
+
+#if UNITY_2023_1_OR_NEWER
+    trackedImageManager = UnityEngine.Object.FindFirstObjectByType<ARTrackedImageManager>();
+#else
+    trackedImageManager = FindObjectOfType<ARTrackedImageManager>();
 #endif
 
         // Attach or find a PointCloudVisualizer (optional runtime-created) for quick diagnostics
@@ -82,8 +94,30 @@ public class TattooPlacement : MonoBehaviour
         }
     }
 
+    void OnEnable()
+    {
+        if (trackedImageManager != null)
+        {
+#pragma warning disable 618
+            trackedImageManager.trackedImagesChanged += OnTrackedImagesChanged;
+#pragma warning restore 618
+        }
+    }
+
+    void OnDisable()
+    {
+        if (trackedImageManager != null)
+        {
+#pragma warning disable 618
+            trackedImageManager.trackedImagesChanged -= OnTrackedImagesChanged;
+#pragma warning restore 618
+        }
+    }
+
     void Update()
     {
+        if (placementMode != PlacementMode.TapPlacement)
+            return;
         if (Input.touchCount == 0)
             return;
 
@@ -293,5 +327,46 @@ public class TattooPlacement : MonoBehaviour
         }
 
         return total;
+    }
+
+    // ARTrackedImagesChangedEventArgs is obsolete in AR Foundation 6+, suppress the warning to remain compatible
+#pragma warning disable 618
+    private void OnTrackedImagesChanged(ARTrackedImagesChangedEventArgs args)
+    {
+#pragma warning restore 618
+        if (placementMode != PlacementMode.MarkerTracking)
+            return;
+
+        foreach (var added in args.added)
+            SpawnOrUpdateOnMarker(added);
+
+        foreach (var updated in args.updated)
+            SpawnOrUpdateOnMarker(updated);
+
+        foreach (var removed in args.removed)
+        {
+            if (spawnedTattoo != null)
+                spawnedTattoo.SetActive(false);
+        }
+    }
+
+    private void SpawnOrUpdateOnMarker(ARTrackedImage trackedImage)
+    {
+        if (tattooPrefab == null) return;
+
+        if (spawnedTattoo == null)
+        {
+            spawnedTattoo = Instantiate(tattooPrefab, trackedImage.transform);
+        }
+
+        spawnedTattoo.transform.SetParent(trackedImage.transform);
+        spawnedTattoo.transform.localPosition = Vector3.zero;
+        spawnedTattoo.transform.localRotation = Quaternion.identity;
+
+        // scale tattoo to match marker size
+        Vector2 size = trackedImage.size;
+        spawnedTattoo.transform.localScale = new Vector3(size.x, size.y, 1f);
+
+        spawnedTattoo.SetActive(trackedImage.trackingState == TrackingState.Tracking);
     }
 }
