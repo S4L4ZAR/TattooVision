@@ -7,14 +7,27 @@ public class RemoveObsoleteAndroidRes
 {
     const string resPath = "Assets/Plugins/Android/res";
 
-    static RemoveObsoleteAndroidRes()
+    // Run a safe initialization after assemblies finish loading. Do not run asset IO
+    // directly from a static constructor as it can run during domain/assembly reloads
+    // and interfere with editor inspectors (causing MissingReference/NullReference).
+    [InitializeOnLoadMethod]
+    private static void Init()
     {
-        // Attempt removal automatically when the Editor loads, but skip in batch mode
-        // so automated CI builds are not impacted. The menu is still available.
-        if (!Application.isBatchMode)
+        // Skip in batch mode so automated CI builds are not impacted.
+        if (Application.isBatchMode) return;
+
+        // Defer execution until the editor is in a stable state.
+        EditorApplication.delayCall += () =>
         {
-            RemoveResFolder();
-        }
+            try
+            {
+                RemoveResFolder();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("RemoveObsoleteAndroidRes encountered an exception: " + ex);
+            }
+        };
     }
 
     [MenuItem("Tools/Repair/Remove Obsolete Android res folder")]

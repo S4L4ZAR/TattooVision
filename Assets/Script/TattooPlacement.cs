@@ -2,9 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
-using TMPro;
 using UnityEngine.EventSystems;
-using System.Linq;
+using TMPro;
 
 [RequireComponent(typeof(ARRaycastManager))]
 public class TattooPlacement : MonoBehaviour
@@ -13,340 +12,182 @@ public class TattooPlacement : MonoBehaviour
     [Header("Mode")]
     public PlacementMode placementMode = PlacementMode.TapPlacement;
 
-    [Tooltip("Prefab used for the tattoo. Assign a prefab with the visual mesh in the Inspector.")]
-    public GameObject tattooPrefab; // assign in Inspector
-
-    [Header("Debug UI (optional)")]
+    [Header("Prefab / UI")]
+    public GameObject tattooPrefab;                 // assign prefab
     public TMP_Text debugText;
     public bool showDebugLogs = true;
-    [Header("Debug / Fallback")]
-    [Tooltip("If true, when AR raycast returns no hits the system will place the tattoo at a fixed distance in front of the camera for testing.")]
+
+    [Header("Tap Mode (fallback)")]
     public bool useFallbackPlaneForTesting = true;
-    public float fallbackDistance = 0.4f; // meters in front of camera
+    public float fallbackDistance = 0.4f;
 
-    [HideInInspector] public GameObject spawnedTattoo;
+    // AR managers (found at Awake)
+    ARRaycastManager raycastManager;
+    ARTrackedImageManager trackedImageManager;
+    ARAnchorManager anchorManager;
+    ARPlaneManager planeManager;
+    ARPointCloudManager pointCloudManager;
 
-    private ARRaycastManager raycastManager;
-    private ARAnchorManager anchorManager;
-    private ARAnchor currentAnchor;
-    private ARPointCloudManager pointCloudManager;
-    private PointCloudVisualizer pointCloudVisualizer;
-    private ARPlaneManager planeManager;
-    private ARTrackedImageManager trackedImageManager;
+    // runtime state
+    readonly static List<ARRaycastHit> hits = new List<ARRaycastHit>();
+    readonly Dictionary<string, GameObject> spawnedByImage = new Dictionary<string, GameObject>(); // key: referenceImage.name
+    GameObject spawnedFallbackTattoo; // for Tap mode fallback placement
 
-    private static List<ARRaycastHit> hits = new List<ARRaycastHit>();
-
-    void Start()
+    void Awake()
     {
-        // Prefer the ARRaycastManager on the same GameObject (common setup), fall back to a scene search.
-    raycastManager = GetComponent<ARRaycastManager>();
-    if (raycastManager == null)
-    {
-#if UNITY_2023_1_OR_NEWER
-        raycastManager = UnityEngine.Object.FindFirstObjectByType<ARRaycastManager>();
-#else
-        raycastManager = FindObjectOfType<ARRaycastManager>();
-#endif
-    }
-
-
-#if UNITY_2023_1_OR_NEWER
-    anchorManager = UnityEngine.Object.FindFirstObjectByType<ARAnchorManager>();
-#else
-    anchorManager = FindObjectOfType<ARAnchorManager>();
-#endif
-
-#if UNITY_2023_1_OR_NEWER
-        planeManager = UnityEngine.Object.FindFirstObjectByType<ARPlaneManager>();
-#else
-        planeManager = FindObjectOfType<ARPlaneManager>();
-#endif
-
-        // Try to find an ARPointCloudManager for diagnostics / visualization
-#if UNITY_2023_1_OR_NEWER
-        pointCloudManager = UnityEngine.Object.FindFirstObjectByType<ARPointCloudManager>();
-#else
-        pointCloudManager = FindObjectOfType<ARPointCloudManager>();
-#endif
-
-#if UNITY_2023_1_OR_NEWER
-    trackedImageManager = UnityEngine.Object.FindFirstObjectByType<ARTrackedImageManager>();
-#else
-    trackedImageManager = FindObjectOfType<ARTrackedImageManager>();
-#endif
-
-        // Attach or find a PointCloudVisualizer (optional runtime-created) for quick diagnostics
-        if (pointCloudManager != null)
-        {
-            // Use modern find APIs if available
-#if UNITY_2023_1_OR_NEWER
-            pointCloudVisualizer = UnityEngine.Object.FindFirstObjectByType<PointCloudVisualizer>();
-#else
-            pointCloudVisualizer = FindObjectOfType<PointCloudVisualizer>();
-#endif
-            if (pointCloudVisualizer == null)
-            {
-                var go = new GameObject("PointCloudVisualizer");
-                pointCloudVisualizer = go.AddComponent<PointCloudVisualizer>();
-                pointCloudVisualizer.pointCloudManager = pointCloudManager;
-                pointCloudVisualizer.maxPoints = 200;
-            }
-        }
+        raycastManager = GetComponent<ARRaycastManager>() ?? UnityEngine.Object.FindAnyObjectByType<ARRaycastManager>();
+        trackedImageManager = UnityEngine.Object.FindAnyObjectByType<ARTrackedImageManager>();
+        anchorManager = UnityEngine.Object.FindAnyObjectByType<ARAnchorManager>();
+        planeManager = UnityEngine.Object.FindAnyObjectByType<ARPlaneManager>();
+        pointCloudManager = UnityEngine.Object.FindAnyObjectByType<ARPointCloudManager>();
     }
 
     void OnEnable()
     {
-        if (trackedImageManager != null)
-        {
+    if (trackedImageManager != null)
+    {
 #pragma warning disable 618
-            trackedImageManager.trackedImagesChanged += OnTrackedImagesChanged;
+        trackedImageManager.trackedImagesChanged += OnTrackedImagesChanged;
 #pragma warning restore 618
-        }
+    }
     }
 
     void OnDisable()
     {
-        if (trackedImageManager != null)
-        {
+    if (trackedImageManager != null)
+    {
 #pragma warning disable 618
-            trackedImageManager.trackedImagesChanged -= OnTrackedImagesChanged;
+        trackedImageManager.trackedImagesChanged -= OnTrackedImagesChanged;
 #pragma warning restore 618
-        }
+    }
     }
 
     void Update()
     {
-        if (placementMode != PlacementMode.TapPlacement)
-            return;
-        if (Input.touchCount == 0)
-            return;
+        if (placementMode != PlacementMode.TapPlacement) return;
+        if (Input.touchCount == 0) return;
 
         Touch touch = Input.GetTouch(0);
+        if (touch.phase != TouchPhase.Began) return;
 
-        // Place on tap began. You can expand to support moving while dragging by checking TouchPhase.Moved.
-        if (touch.phase == TouchPhase.Began)
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(touch.fingerId))
         {
-            // Ignore touches over UI
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(touch.fingerId))
+            DebugLog("Touch over UI, ignoring");
+            return;
+        }
+
+        // Prefer plane raycasts first (more stable for placement). If no plane hit, fall back to
+        // feature points, then finally the camera-forward fallback used for testing.
+        bool didPlace = false;
+        if (raycastManager != null && ARSession.state == ARSessionState.SessionTracking)
+        {
+            // 1) Plane hit
+            if (raycastManager.Raycast(touch.position, hits, TrackableType.Planes | TrackableType.PlaneWithinPolygon))
             {
-                if (showDebugLogs) Debug.Log("Touch over UI, ignoring");
-                if (debugText != null) debugText.text = "Touch over UI";
-                return;
+                Pose hitPose = hits[0].pose;
+                CreateOrMoveFallbackTattoo(hitPose);
+                DebugLog($"Placed on AR plane at {hitPose.position}");
+                didPlace = true;
             }
-
-            // We will prefer Plane and FeaturePoint raycasts for placement
-
-            if (showDebugLogs) Debug.Log($"Touch began at {touch.position}, ARSession.state={ARSession.state}");
-            if (debugText != null)
+            else if (raycastManager.Raycast(touch.position, hits, TrackableType.FeaturePoint))
             {
-                int totalPoints = GetTotalPointCount();
-                debugText.text = $"Touch: {touch.position}\nARState: {ARSession.state}\nPoints: {totalPoints}";
+                Pose hitPose = hits[0].pose;
+                CreateOrMoveFallbackTattoo(hitPose);
+                DebugLog($"Placed on AR feature point at {hitPose.position}");
+                didPlace = true;
             }
+        }
 
-            // Only attempt AR raycasts if session is tracking and we have enough feature points
-            int availablePoints = GetTotalPointCount();
-            bool sessionGood = ARSession.state == UnityEngine.XR.ARFoundation.ARSessionState.SessionTracking;
-
-            if (!sessionGood || availablePoints < 20)
-            {
-                if (showDebugLogs) Debug.Log($"Skipping AR raycast: ARState={ARSession.state}, points={availablePoints}");
-                if (debugText != null) debugText.text += $"\nSkipping AR raycast (tracking:{ARSession.state}, pts:{availablePoints})";
-            }
-
-            // Prefer plane/feature point raycasts; try plane-attached anchor when possible
-            bool didPlace = false;
-            if (raycastManager != null && sessionGood && availablePoints >= 20)
-            {
-                // Narrower filter: planes and feature points (user supplied code suggested this)
-                TrackableType planeFeatureFilter = TrackableType.Planes | TrackableType.FeaturePoint;
-                if (raycastManager.Raycast(touch.position, hits, planeFeatureFilter))
-                {
-                    Pose hitPose = hits[0].pose;
-                    if (showDebugLogs) Debug.Log($"Raycast hits: {hits.Count}, pose: {hitPose.position}");
-                    if (debugText != null) debugText.text = $"Hits: {hits.Count}\nPose: {hitPose.position}";
-
-                    // Try to attach anchor to ARPlane if the hit references one
-                    ARAnchor createdAnchor = null;
-                    try
-                    {
-                        // If the hit has a trackableId for a plane, attempt to find the plane and attach an anchor
-                        var hitTrackableId = hits[0].trackableId;
-                        if (planeManager != null)
-                        {
-                            var plane = planeManager.GetPlane(hitTrackableId);
-                            if (plane != null && anchorManager != null)
-                            {
-                                // Try AttachAnchor(ARPlane, Pose) if available
-                                var attachMethod = anchorManager.GetType().GetMethod("AttachAnchor", new[] { plane.GetType(), typeof(Pose) });
-                                if (attachMethod != null)
-                                {
-                                    var result = attachMethod.Invoke(anchorManager, new object[] { plane, hitPose });
-                                    createdAnchor = result as ARAnchor;
-                                }
-                                else
-                                {
-                                    // Some ARFoundation versions have AttachAnchor(ARTrackable, Pose) or AttachAnchor(ARPlane, Pose) overloads
-                                    try
-                                    {
-                                        createdAnchor = anchorManager.AttachAnchor(plane, hitPose);
-                                    }
-                                    catch
-                                    {
-                                        // ignore and fallback
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    catch
-                    {
-                        // fallback to generic anchor creation below
-                    }
-
-                    // If attach to plane failed, try generic AddAnchor or fallback anchor creation
-                    if (createdAnchor == null)
-                    {
-                        if (anchorManager != null)
-                        {
-                            var addAnchorMethod = anchorManager.GetType().GetMethod("AddAnchor", new[] { typeof(Pose) });
-                            if (addAnchorMethod != null)
-                            {
-                                var result = addAnchorMethod.Invoke(anchorManager, new object[] { hitPose });
-                                createdAnchor = result as ARAnchor;
-                            }
-                        }
-
-                        if (createdAnchor == null)
-                        {
-                            var anchorGO = new GameObject("TattooAnchor");
-                            anchorGO.transform.position = hitPose.position;
-                            anchorGO.transform.rotation = hitPose.rotation;
-                            createdAnchor = anchorGO.AddComponent<ARAnchor>();
-                        }
-                    }
-
-                    // Remove old anchor
-                    if (currentAnchor != null)
-                    {
-                        Destroy(currentAnchor.gameObject);
-                        currentAnchor = null;
-                    }
-
-                    currentAnchor = createdAnchor;
-
-                    if (currentAnchor != null)
-                    {
-                        if (spawnedTattoo == null)
-                        {
-                            spawnedTattoo = Instantiate(tattooPrefab, currentAnchor.transform);
-                            spawnedTattoo.transform.localPosition = Vector3.zero;
-                            spawnedTattoo.transform.localRotation = Quaternion.identity;
-                        }
-                        else
-                        {
-                            spawnedTattoo.transform.SetParent(currentAnchor.transform, false);
-                            spawnedTattoo.transform.localPosition = Vector3.zero;
-                            spawnedTattoo.transform.localRotation = Quaternion.identity;
-                        }
-
-                        if (showDebugLogs) Debug.Log("Spawned tattoo as child of anchor (plane/feature)");
-                        if (debugText != null) debugText.text += "\nSpawned tattoo (anchored)";
-                        didPlace = true;
-                    }
-                    else
-                    {
-                        if (showDebugLogs) Debug.Log("Failed to create anchor, falling back to direct placement");
-                        if (spawnedTattoo == null)
-                            spawnedTattoo = Instantiate(tattooPrefab, hitPose.position, hitPose.rotation);
-                        else
-                            spawnedTattoo.transform.SetPositionAndRotation(hitPose.position, hitPose.rotation);
-
-                        didPlace = true;
-                    }
-
-                    if (didPlace)
-                        return;
-                }
-                else
-                {
-                    if (showDebugLogs) Debug.Log("Raycast returned no hits (Plane/FeaturePoint). Trying fallback later.");
-                    if (debugText != null) debugText.text = "No AR hit at touch position";
-                }
-            }
-            // Fallback placement when raycasts are skipped or returned no hits
-            if (useFallbackPlaneForTesting && Camera.main != null)
-            {
-                Vector3 fallbackPos = Camera.main.transform.position + Camera.main.transform.forward * fallbackDistance;
-                Quaternion fallbackRot = Quaternion.LookRotation(Camera.main.transform.forward, Vector3.up);
-
-                if (spawnedTattoo == null)
-                {
-                    spawnedTattoo = Instantiate(tattooPrefab, fallbackPos, fallbackRot);
-                    if (showDebugLogs) Debug.Log("Spawned fallback tattoo in front of camera");
-                    if (debugText != null) debugText.text += "\nSpawned fallback tattoo";
-                }
-                else
-                {
-                    spawnedTattoo.transform.position = fallbackPos;
-                    spawnedTattoo.transform.rotation = fallbackRot;
-                    if (showDebugLogs) Debug.Log("Moved tattoo to fallback position");
-                    if (debugText != null) debugText.text += "\nMoved to fallback";
-                }
-            }
+        if (!didPlace && useFallbackPlaneForTesting && Camera.main != null)
+        {
+            Vector3 pos = Camera.main.transform.position + Camera.main.transform.forward * fallbackDistance;
+            Quaternion rot = Quaternion.LookRotation(Camera.main.transform.forward, Vector3.up);
+            CreateOrMoveFallbackTattoo(new Pose(pos, rot));
+            DebugLog("Placed fallback tattoo in front of camera");
         }
     }
 
-    private int GetTotalPointCount()
+    // toggles mode from UI
+    public void ToggleMode()
     {
-        if (pointCloudManager == null)
-            return 0;
-
-        int total = 0;
-        try
-        {
-            foreach (var cloud in pointCloudManager.trackables)
-            {
-                try
-                {
-                    var positions = cloud.positions;
-                    if (positions != null)
-                    {
-                        foreach (var p in positions)
-                            total++;
-                    }
-                }
-                catch
-                {
-                    // older/newer ARFoundation variations may throw; ignore
-                }
-            }
-        }
-        catch
-        {
-            // ignore
-        }
-
-        return total;
+        if (placementMode == PlacementMode.TapPlacement) SetMode(PlacementMode.MarkerTracking);
+        else SetMode(PlacementMode.TapPlacement);
     }
 
-    // ARTrackedImagesChangedEventArgs is obsolete in AR Foundation 6+, suppress the warning to remain compatible
+    public void SetMode(PlacementMode mode)
+    {
+        if (placementMode == mode) return;
+        placementMode = mode;
+
+        if (placementMode == PlacementMode.MarkerTracking)
+        {
+            // clear tap fallback placements
+            DestroyFallback();
+        }
+        else // switched to tap
+        {
+            // clear marker-based spawned objects (they will re-spawn when marker seen again)
+            DestroyAllMarkerSpawned();
+        }
+
+        DebugLog($"Mode set to {placementMode}");
+        UpdateDebugText($"Mode: {placementMode}");
+
+        // Enforce visibility rules after changing mode: remove any on-screen tattoos
+        // unless we're in TapPlacement mode or a marker is currently tracked.
+        EnforceModeVisibility(placementMode);
+    }
+
+    // Remove on-screen tattoos when changing modes unless tap placement or a marker is currently seen.
+    void EnforceModeVisibility(PlacementMode mode)
+    {
+        if (mode == PlacementMode.TapPlacement) return; // keep tap/fallback tattoos
+
+        // For MarkerTracking mode: if we currently see a tracked marker, allow marker-spawned tattoos.
+        bool sawMarker = false;
+        if (trackedImageManager != null)
+        {
+            try
+            {
+                foreach (var img in trackedImageManager.trackables)
+                {
+                    if (img.trackingState == TrackingState.Tracking)
+                    {
+                        sawMarker = true;
+                        break;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        if (!sawMarker)
+        {
+            // No marker visible: remove any fallback or previously spawned tattoos so the screen is clean.
+            DestroyFallback();
+            DestroyAllMarkerSpawned();
+            DebugLog("EnforceModeVisibility: No marker tracked — removed on-screen tattoos due to mode change");
+        }
+    }
+
+    // tracked image events
 #pragma warning disable 618
     private void OnTrackedImagesChanged(ARTrackedImagesChangedEventArgs args)
-    {
 #pragma warning restore 618
-        if (placementMode != PlacementMode.MarkerTracking)
-            return;
+    {
+        if (placementMode != PlacementMode.MarkerTracking) return;
 
-        foreach (var added in args.added)
-            SpawnOrUpdateOnMarker(added);
-
-        foreach (var updated in args.updated)
-            SpawnOrUpdateOnMarker(updated);
-
+        foreach (var added in args.added)     SpawnOrUpdateOnMarker(added);
+        foreach (var updated in args.updated) SpawnOrUpdateOnMarker(updated);
         foreach (var removed in args.removed)
         {
-            if (spawnedTattoo != null)
-                spawnedTattoo.SetActive(false);
+            string key = removed.referenceImage.name;
+            if (spawnedByImage.TryGetValue(key, out var go))
+            {
+                Destroy(go);
+                spawnedByImage.Remove(key);
+                DebugLog($"Removed spawned tattoo for {key}");
+            }
         }
     }
 
@@ -354,19 +195,271 @@ public class TattooPlacement : MonoBehaviour
     {
         if (tattooPrefab == null) return;
 
-        if (spawnedTattoo == null)
+        string key = trackedImage.referenceImage.name;
+
+        // instantiate if missing
+        if (!spawnedByImage.ContainsKey(key))
         {
-            spawnedTattoo = Instantiate(tattooPrefab, trackedImage.transform);
+            GameObject inst = Instantiate(tattooPrefab, trackedImage.transform);
+            EnsureRenderable(inst);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            spawnedByImage[key] = inst;
+            DebugLog($"Spawned tattoo for marker {key}");
         }
 
-        spawnedTattoo.transform.SetParent(trackedImage.transform);
-        spawnedTattoo.transform.localPosition = Vector3.zero;
-        spawnedTattoo.transform.localRotation = Quaternion.identity;
+        GameObject spawned = spawnedByImage[key];
+        // parent to tracked image transform so it follows automatically
+        spawned.transform.SetParent(trackedImage.transform, false);
 
-        // scale tattoo to match marker size
-        Vector2 size = trackedImage.size;
-        spawnedTattoo.transform.localScale = new Vector3(size.x, size.y, 1f);
+        // scale to match tracked image physical size
+        Vector2 size = trackedImage.size; // meters
+        spawned.transform.localScale = new Vector3(size.x, size.y, 1f);
 
-        spawnedTattoo.SetActive(trackedImage.trackingState == TrackingState.Tracking);
+        // visibility by tracking state
+        bool visible = trackedImage.trackingState == TrackingState.Tracking;
+        if (spawned.activeSelf != visible) spawned.SetActive(visible);
+    }
+
+    // create or move fallback tattoo (tap mode)
+    void CreateOrMoveFallbackTattoo(Pose pose)
+    {
+        if (spawnedFallbackTattoo == null)
+        {
+            // try to attach to anchor if possible
+            ARAnchor anchor = CreateAnchorAtPose(pose);
+            if (anchor != null)
+            {
+                spawnedFallbackTattoo = Instantiate(tattooPrefab, anchor.transform);
+                EnsureRenderable(spawnedFallbackTattoo);
+                spawnedFallbackTattoo.transform.localPosition = Vector3.zero;
+                spawnedFallbackTattoo.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                spawnedFallbackTattoo = Instantiate(tattooPrefab, pose.position, pose.rotation);
+                EnsureRenderable(spawnedFallbackTattoo);
+            }
+        }
+        else
+        {
+            spawnedFallbackTattoo.transform.SetPositionAndRotation(pose.position, pose.rotation);
+        }
+    }
+
+    ARAnchor CreateAnchorAtPose(Pose pose)
+    {
+        if (anchorManager != null)
+        {
+            // Try to call available Add/TryAdd methods via reflection to support multiple ARFoundation versions
+            try
+            {
+                var t = anchorManager.GetType();
+
+                // 1) AddAnchor(Pose) -> returns ARAnchor
+                var addMethod = t.GetMethod("AddAnchor", new[] { typeof(Pose) });
+                if (addMethod != null)
+                {
+                    var result = addMethod.Invoke(anchorManager, new object[] { pose });
+                    return result as ARAnchor;
+                }
+
+                // 2) TryAddAnchor(Pose, out ARAnchor) -> returns bool and out parameter
+                var tryAdd = t.GetMethod("TryAddAnchor", new[] { typeof(Pose), typeof(ARAnchor).MakeByRefType() });
+                if (tryAdd != null)
+                {
+                    var args = new object[] { pose, null };
+                    var ok = (bool)tryAdd.Invoke(anchorManager, args);
+                    if (ok) return args[1] as ARAnchor;
+                }
+
+                // 3) TryAddAnchor(Pose) -> returns ARAnchor (some versions)
+                var tryAddAlt = t.GetMethod("TryAddAnchor", new[] { typeof(Pose) });
+                if (tryAddAlt != null)
+                {
+                    var res = tryAddAlt.Invoke(anchorManager, new object[] { pose });
+                    return res as ARAnchor;
+                }
+            }
+            catch {
+                // ignore and fallback to GameObject-based anchor
+            }
+        }
+
+        // fallback: create empty GO and add ARAnchor if available
+        var go = new GameObject("TattooAnchor");
+        go.transform.position = pose.position;
+        go.transform.rotation = pose.rotation;
+        return go.AddComponent<ARAnchor>();
+    }
+
+    // Ensure the spawned tattoo has a visible Renderer. If the prefab does not contain one,
+    // create a simple Quad child and assign a transparent tattoo material if available.
+    void EnsureRenderable(GameObject go)
+    {
+        if (go == null) return;
+
+        var existing = go.GetComponentInChildren<Renderer>();
+        // If there's an existing renderer, ensure it has a valid mesh/texture. If not, create a visible quad child.
+        if (existing != null)
+        {
+            var mf = existing.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh == null)
+            {
+                // treat as missing mesh and create quad fallback
+            }
+            else
+            {
+                return; // existing renderer looks usable
+            }
+        }
+
+        // create a quad child
+        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        quad.name = "TattooQuad";
+        // parent to the tattoo root
+        quad.transform.SetParent(go.transform, false);
+        quad.transform.localPosition = Vector3.zero;
+        quad.transform.localRotation = Quaternion.identity;
+        quad.transform.localScale = Vector3.one;
+
+        // remove collider
+        var col = quad.GetComponent<Collider>();
+        if (col != null) Destroy(col);
+
+        // try to find a TransparentTattoo material in project (editor-only). Fallback to a simple
+        // transparent material at runtime if not available.
+        Material mat = null;
+#if UNITY_EDITOR
+        var matPath = "Assets/TransparentTattoo.mat";
+        try
+        {
+            mat = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        }
+        catch { }
+#endif
+
+        if (mat == null)
+        {
+            // fallback material using Sprites/Default so transparency works
+            var shader = Shader.Find("Sprites/Default");
+            if (shader != null) mat = new Material(shader);
+        }
+
+        var rend = quad.GetComponent<Renderer>();
+        if (rend != null && mat != null)
+        {
+            rend.material = mat;
+        }
+    }
+
+    // change texture on all spawned tattoos (call after NativeGallery load)
+    public void ChangeSpawnedTattooTexture(Texture2D tex)
+    {
+        if (tex == null) return;
+
+        foreach (var kv in spawnedByImage)
+        {
+            var r = kv.Value.GetComponentInChildren<Renderer>();
+            if (r != null)
+            {
+                r.material = new Material(r.sharedMaterial);
+                r.material.mainTexture = tex;
+            }
+        }
+
+        if (spawnedFallbackTattoo != null)
+        {
+            var r = spawnedFallbackTattoo.GetComponentInChildren<Renderer>();
+            if (r != null)
+            {
+                r.material = new Material(r.sharedMaterial);
+                r.material.mainTexture = tex;
+            }
+        }
+
+        DebugLog("Applied new tattoo texture to spawned instances");
+    }
+
+    void DestroyAllMarkerSpawned()
+    {
+        foreach (var kv in spawnedByImage)
+            if (kv.Value != null) Destroy(kv.Value);
+        spawnedByImage.Clear();
+    }
+
+    void DestroyFallback()
+    {
+        if (spawnedFallbackTattoo != null)
+        {
+            Destroy(spawnedFallbackTattoo);
+            spawnedFallbackTattoo = null;
+        }
+    }
+
+    int GetTotalPointCount()
+    {
+        if (pointCloudManager == null) return 0;
+        int total = 0;
+        try
+        {
+            foreach (var cloud in pointCloudManager.trackables)
+            {
+                var positions = cloud.positions;
+                if (positions == null) continue;
+
+                // positions can be different collection types across ARFoundation versions
+                try
+                {
+                    var posType = positions.GetType();
+                    // property Count
+                    var prop = posType.GetProperty("Count");
+                    if (prop != null)
+                    {
+                        var val = prop.GetValue(positions);
+                        if (val is int cnt) { total += cnt; continue; }
+                    }
+
+                    // property Length
+                    var propLen = posType.GetProperty("Length");
+                    if (propLen != null)
+                    {
+                        var val = propLen.GetValue(positions);
+                        if (val is int cnt) { total += cnt; continue; }
+                    }
+
+                    // method Count()
+                    var meth = posType.GetMethod("Count", System.Type.EmptyTypes);
+                    if (meth != null)
+                    {
+                        var val = meth.Invoke(positions, null);
+                        if (val is int cnt) { total += cnt; continue; }
+                    }
+
+                    // fallback: enumerate non-generic IEnumerable
+                    var ienum = positions as System.Collections.IEnumerable;
+                    if (ienum != null)
+                    {
+                        int c = 0;
+                        foreach (var _ in ienum) c++;
+                        total += c;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return total;
+    }
+
+    void DebugLog(string s)
+    {
+        if (showDebugLogs) Debug.Log("[TattooPlacement] " + s);
+        UpdateDebugText(s);
+    }
+
+    void UpdateDebugText(string s)
+    {
+        if (debugText != null) debugText.text = s;
     }
 }

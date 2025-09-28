@@ -282,7 +282,7 @@ public class PlacementModeToggle : MonoBehaviour
             ToggleMode();
         }
 
-        
+
     }
 
     void OnDestroy()
