@@ -26,8 +26,16 @@ public class PlacementModeToggle : MonoBehaviour
             Debug.Log("PlacementModeToggle: Found TattooPlacement instance.");
 
         UpdateButtonText();
+    // Some other components may change the mode on Start; refresh after a frame to ensure UI matches runtime state
+    StartCoroutine(RefreshButtonTextNextFrame());
 
         // Leave wiring to OnEnable so listeners are correctly registered when the object is enabled.
+    }
+
+    System.Collections.IEnumerator RefreshButtonTextNextFrame()
+    {
+        yield return null; // wait one frame
+        UpdateButtonText();
     }
 
     void OnEnable()

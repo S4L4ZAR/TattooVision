@@ -1,0 +1,12 @@
+# ninja log v5
+65	437	7808497103681810	FramePacing/CMakeFiles/swappywrapper.dir/UnitySwappyWrapper.cpp.o	c9df505404e8a11d
+439	833	7808497106060750	D:/Programming/Projects/Commission/TattooVision/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/c541w1p3/obj/arm64-v8a/libswappywrapper.so	266d14e83947a43e
+21	1884	7808497118754128	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	b3c3fa76a4dd4908
+1	1898	7808497118971365	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	eeb773ac611c3bc7
+29	1901	7808497119044404	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	58f3bac789956713
+55	1905	7808497119044404	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	66918bfaa5ad9d6e
+14	1962	7808497119670157	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	a1f15459a67bd353
+45	2358	7808497121038697	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	f1324c0e7516adee
+37	2360	7808497122597887	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	6092667489299a52
+8	2375	7808497123715305	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	45777f18e0ba4945
+2376	2476	7808497124860063	D:/Programming/Projects/Commission/TattooVision/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/c541w1p3/obj/arm64-v8a/libgame.so	b90424d34116402
